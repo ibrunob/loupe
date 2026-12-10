@@ -37,6 +37,20 @@ AI_GATEWAY_API_KEY=...
 
 On Vercel no key is needed: deployments authenticate to the gateway with OIDC.
 
+### Deploy on AWS Amplify
+
+`amplify.jsonc` holds the build settings: it copies Pyodide into `public/pyodide`, then builds with the Amplify Next.js adapter. With the AWS CLI v2 signed in (`aws login`):
+
+```bash
+aws amplifygen3 deploy --env production
+```
+
+To turn on the AI tutor there, store the key as a secret and deploy again:
+
+```bash
+aws amplifygen3 var set AI_GATEWAY_API_KEY --secret --env production
+```
+
 ## How it works
 
 ```
@@ -55,7 +69,7 @@ browser                                                         server (Next.js 
 
 - **`public/py/tracer.py`**: runs the student's program under `sys.settrace`. For each step it records the line, the event (line, call, return, exception), the user's frames, and every heap object reachable from them, with stable ids so the same list keeps the same box. Limits keep it safe: 1,500 steps, 160 objects a step, recursion depth 400, deep stacks shown as the first 4 and last 20 frames. `input()` reads from the input box, and each run starts with fresh globals.
   It also parses the program with Python's `ast` module and records, for every line, which names, attributes and list items it reads and writes (`cur.next`, `items[mid]`), which method calls change an object in place, how `a, b = x, y` pairs up, and which parameters have defaults.
-- **`public/py/worker.mjs`**: a module worker that loads Pyodide and runs the tracer off the main thread. If a run hangs inside a builtin, `runner.ts` terminates the worker after 10 seconds and starts a new one.
+- **`public/py/worker.mjs`**: a module worker that loads Pyodide and runs the tracer off the main thread. If the host serves `.wasm` without the `application/wasm` type, it compiles Python from the downloaded bytes instead of streaming. If a run hangs inside a builtin, `runner.ts` terminates the worker after 10 seconds and starts a new one.
 - **`src/lib/trace/analysis.ts`**:
   - **Prediction questions**: what a variable will hold after a line, or, only where the run actually branched, which line runs next.
   - **Distractors**: the old value, off-by-one numbers, and the shared-object answer for aliased structures.

@@ -1,0 +1,13 @@
+{
+  "name": "loupe",
+  "deploy": {
+    "install": "npm ci",
+    // The adapter runs `next build` itself, so npm's prebuild hook does not run: copy Pyodide first.
+    "build": "node scripts/copy-pyodide.mjs && npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  "env": {
+    "production": {},
+    "preview": {}
+  }
+}
