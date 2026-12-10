@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { browser } from "react-dom";
 import type { Drill } from "@/lib/ai/shared";
-import { EXAMPLES, exampleById, practiceFor } from "@/lib/examples";
+import { EXAMPLES, exampleById, kindOf, practiceFor } from "@/lib/examples";
 import { blindSpots, DEFAULT_PROFILE, type Draft } from "@/lib/profile";
 import { actions, readLoupe, useLoupe } from "@/lib/store";
 import { changedKeys, CONCEPT_KEYS, CONCEPTS, errorStep, questionAt, type Concept, type Question } from "@/lib/trace/analysis";
@@ -13,6 +13,7 @@ import { onStatus, runTrace, warmUp } from "@/lib/trace/runner";
 import type { Step, Trace } from "@/lib/trace/types";
 import { labelFor, locKey, why, type Loc, type WhyChain, type WhyLink } from "@/lib/trace/why";
 import { CodeEditor } from "./code-editor";
+import { ExampleBrief } from "./example-brief";
 import { LensTimeline } from "./lens-timeline";
 import { MemoryView } from "./memory-view";
 import { OutputPanel } from "./output-panel";
@@ -31,6 +32,10 @@ interface Run {
 }
 
 const START = EXAMPLES[0];
+const PICKER = [
+  ["Find the bug", EXAMPLES.filter((e) => kindOf(e) === "bug")],
+  ["No bug: just watch", EXAMPLES.filter((e) => kindOf(e) === "watch")],
+] as const;
 
 function draftFrom(id: string | null, saved: Draft | null): Draft {
   const ex = id ? exampleById(id) : undefined;
@@ -87,7 +92,7 @@ export function Workbench() {
   const [tab, setTab] = useState<Tab>("output");
   /** The value the student asked "why?" about, and the step they asked at. */
   const [asked, setAsked] = useState<Asked | null>(null);
-  const [sheet, setSheet] = useState(loupe.profile == null);
+  const [sheet, setSheet] = useState(false);
   /** Set while the student works through a practice program, so their answers are tagged as drills. */
   const [practice, setPractice] = useState<Concept | null>(null);
   const answered = useRef(new Set<number>());
@@ -110,6 +115,11 @@ export function Workbench() {
     }
   }, [run, asked]);
   const chainLinks = useMemo(() => (chain?.chain ? allLinks(chain.chain.root) : []), [chain]);
+  const showTab = (t: Tab) => {
+    setTab(t);
+    // Ask for level and language when the tutor is first opened, not before the student has seen anything.
+    if (t === "tutor" && !readLoupe().profile) setSheet(true);
+  };
   const askWhy = (loc: Loc) => {
     setAsked({ at: index, loc });
     setTab("why");
@@ -272,6 +282,7 @@ export function Workbench() {
   );
   const timeline = useMemo(() => trace?.steps.map((s) => ({ depth: s.depth, line: s.line, func: s.func })) ?? [], [trace]);
   const printedAt = useMemo(() => (trace ? trace.steps.flatMap((s, i) => (i > 0 && s.out > trace.steps[i - 1].out ? [i - 1] : [])) : []), [trace]);
+  const current = draft.exampleId ? exampleById(draft.exampleId) : undefined;
   const usesInput = /\binput\s*\(/.test(draft.code) || draft.stdin !== "";
   const runLabel = running ? (py === "ready" ? "Running…" : "Loading Python…") : stale || !run ? "Run" : "Run again";
 
@@ -286,13 +297,17 @@ export function Workbench() {
           aria-label="Open an example"
           value={draft.exampleId ?? ""}
           onChange={(e) => e.target.value && loadExample(e.target.value)}
-          className="max-w-56 rounded-md border border-rule bg-plate px-2 py-1.5 text-sm"
+          className="max-w-64 rounded-md border border-rule bg-plate px-2 py-1.5 text-sm"
         >
           <option value="">{draft.exampleId ? "Examples" : "Your code"}</option>
-          {EXAMPLES.map((ex) => (
-            <option key={ex.id} value={ex.id}>
-              {ex.title}: {ex.blurb}
-            </option>
+          {PICKER.map(([label, list]) => (
+            <optgroup key={label} label={label}>
+              {list.map((ex) => (
+                <option key={ex.id} value={ex.id}>
+                  {ex.title}: {ex.blurb}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <button
@@ -348,6 +363,8 @@ export function Workbench() {
           </div>
           {question ? (
             <PredictCard q={question} picked={picked} onPick={pick} onContinue={() => go(question.reveal)} onSkip={skip} />
+          ) : current ? (
+            <ExampleBrief example={current} />
           ) : (
             <div className="grid gap-2 rounded-lg border border-rule bg-plate p-3">
               <label htmlFor="expected" className="etch">What should it do?</label>
@@ -397,7 +414,7 @@ export function Workbench() {
                   key={t}
                   role="tab"
                   aria-selected={tab === t}
-                  onClick={() => setTab(t)}
+                  onClick={() => showTab(t)}
                   className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === t ? "border-lens text-ink" : "border-transparent text-graphite hover:text-ink"}`}
                 >
                   {name}
@@ -407,7 +424,14 @@ export function Workbench() {
               ))}
             </div>
             <div className="min-h-0 flex-1" role="tabpanel">
-              {tab === "output" && trace && !stale && <OutputPanel trace={trace} index={index} />}
+              {tab === "output" && trace && !stale && (
+                <OutputPanel
+                  trace={trace}
+                  index={index}
+                  expected={practice || (current && kindOf(current) !== "bug") ? "" : draft.expected}
+                  bug={!!current && kindOf(current) === "bug"}
+                />
+              )}
               {tab === "output" && (!trace || stale) && <p className="px-4 py-3 text-sm text-graphite">Run the program to see what it prints.</p>}
               {tab === "why" && trace && !stale && run && (
                 <WhyPanel
@@ -467,7 +491,7 @@ export function Workbench() {
             </button>
           )}
           <button
-            onClick={() => setTab("tutor")}
+            onClick={() => showTab("tutor")}
             disabled={!trace || stale}
             className="rounded-md border border-ink px-3 py-1 text-sm font-medium hover:bg-lens-wash disabled:opacity-40"
           >

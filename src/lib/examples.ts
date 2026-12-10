@@ -10,6 +10,8 @@ export interface Example {
   stdin?: string;
   /** What the student meant the program to do: pre-fills "What should it do?". */
   expected: string;
+  /** A correct program, shown to watch rather than to debug. */
+  clean?: true;
 }
 
 const lines = (...xs: string[]) => xs.join("\n") + "\n";
@@ -147,7 +149,8 @@ export const EXAMPLES: Example[] = [
   {
     id: "bst",
     title: "Build a search tree",
-    blurb: "No bug: watch a tree grow, call by call.",
+    blurb: "Watch a tree grow, call by call.",
+    clean: true,
     concepts: ["recursion", "state"],
     code: lines(
       "class Tree:",
@@ -356,6 +359,14 @@ export const DRILLS: Example[] = [
 const ALL = [...EXAMPLES, ...DRILLS];
 
 export const exampleById = (id: string) => ALL.find((e) => e.id === id);
+
+/** What a program is for: a planted bug to find, a correct program to watch, or a short practice program. */
+export type ExampleKind = "bug" | "watch" | "practice";
+
+export function kindOf(ex: Example): ExampleKind {
+  if (DRILLS.includes(ex)) return "practice";
+  return ex.clean ? "watch" : "bug";
+}
 
 export function examplesFor(concept: Concept): Example[] {
   return EXAMPLES.filter((e) => e.concepts.includes(concept));

@@ -3,8 +3,12 @@
 import { useEffect, useRef } from "react";
 import type { Trace } from "@/lib/trace/types";
 
-/** What the program has printed up to the current step, plus how the run ended once you reach it. */
-export function OutputPanel({ trace, index }: { trace: Trace; index: number }) {
+/**
+ * What the program has printed up to the current step, plus how the run ended once you reach it.
+ * At the end it repeats what the program should do, so the two can be compared, and in a bug-hunt
+ * example it says that a crash or a runaway loop is the bug to find.
+ */
+export function OutputPanel({ trace, index, expected = "", bug = false }: { trace: Trace; index: number; expected?: string; bug?: boolean }) {
   const step = trace.steps[index];
   const atEnd = index >= trace.steps.length - 1;
   const shown = atEnd ? trace.stdout : trace.stdout.slice(0, step?.out ?? 0);
@@ -30,6 +34,15 @@ export function OutputPanel({ trace, index }: { trace: Trace; index: number }) {
         </p>
       )}
       {atEnd && !trace.error && !trace.limit && <p className="mt-2 text-graphite">Program finished.</p>}
+      {atEnd && bug && (trace.error || trace.limit) && (
+        <p className="mt-1.5 font-sans text-ink-2">This is the bug this example is about. Step back from here to see how it happened.</p>
+      )}
+      {atEnd && expected.trim() && (
+        <p className="mt-1.5 font-sans text-ink-2">
+          <span className="font-medium text-ink">It should: </span>
+          {expected.trim()}
+        </p>
+      )}
     </div>
   );
 }
